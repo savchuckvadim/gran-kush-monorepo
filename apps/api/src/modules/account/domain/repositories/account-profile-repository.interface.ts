@@ -5,4 +5,10 @@ export abstract class AccountProfileRepository {
     abstract find(userId: string): Promise<AccountProfile | null>;
 
     abstract save(userId: string, profile: AccountProfile): Promise<AccountProfile>;
+
+    /**
+     * Зашифровать телефон, адрес и дату рождения, записанные открытым текстом до TASK-824.
+     * Возвращает число обновлённых профилей; уже зашифрованные не трогает.
+     */
+    abstract sealLegacy(): Promise<number>;
 }

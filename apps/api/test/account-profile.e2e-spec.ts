@@ -7,6 +7,7 @@ import request from "supertest";
 
 import { AppModule } from "../src/app.module";
 import { PrismaService } from "../src/common/prisma/prisma.service";
+import { AccountProfileRepository } from "../src/modules/account/domain/repositories/account-profile-repository.interface";
 
 import { cabinetSession } from "./support/sessions";
 
@@ -19,6 +20,7 @@ describe("Account profile (e2e)", () => {
     let app: INestApplication;
     let prisma: PrismaService;
     let cookies: string;
+    let userId: string;
 
     const profile = {
         firstName: "Ana",
@@ -47,6 +49,7 @@ describe("Account profile (e2e)", () => {
                 emailConfirmed: true,
             },
         });
+        userId = user.id;
         const tokens = await cabinetSession(app, user.id, `device-${suffix}`);
         cookies = tokens.cookies;
     });
@@ -90,6 +93,41 @@ describe("Account profile (e2e)", () => {
             phone: "+34 600 000 000",
         });
         expect((await api().get()).body.birthday).toBe("1990-05-10");
+    });
+
+    it("stores birthday, phone and address encrypted (TASK-824)", async () => {
+        const row = await prisma.accountProfile.findUniqueOrThrow({ where: { userId } });
+
+        expect(row.birthday).toMatch(/^enc1:/);
+        expect(row.phone).toMatch(/^enc1:/);
+        expect(row.address).toBeNull();
+        expect(JSON.stringify(row)).not.toContain("1990-05-10");
+        expect(JSON.stringify(row)).not.toContain("600 000");
+    });
+
+    it("reads values written before encryption and encrypts them once on the next start", async () => {
+        const legacy = {
+            birthday: "1985-01-02",
+            phone: "+34 611 111 111",
+            address: "Calle Mayor 1",
+        };
+        await prisma.accountProfile.update({ where: { userId }, data: legacy });
+        expect((await api().get()).body).toMatchObject(legacy);
+
+        const profiles = app.get(AccountProfileRepository);
+        const mine = async () =>
+            prisma.accountProfile.findUniqueOrThrow({
+                where: { userId },
+                select: { birthday: true, phone: true, address: true },
+            });
+
+        expect(await profiles.sealLegacy()).toBeGreaterThanOrEqual(1);
+        const sealed = await mine();
+        expect(Object.values(sealed).every((value) => value?.startsWith("enc1:"))).toBe(true);
+        expect((await api().get()).body).toMatchObject(legacy);
+
+        await profiles.sealLegacy();
+        expect(await mine()).toEqual(sealed);
     });
 
     it("rejects a malformed date and a partial body", async () => {

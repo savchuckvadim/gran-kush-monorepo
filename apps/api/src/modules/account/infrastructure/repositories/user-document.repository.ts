@@ -3,14 +3,17 @@ import { Injectable } from "@nestjs/common";
 import { Prisma, UserDocument, UserDocumentSide } from "@prisma/client";
 
 import { PrismaService } from "@common/prisma/prisma.service";
-import { DocumentNumberCipher } from "@modules/account/application/services/document-number.cipher";
+import {
+    PersonalDataCipher,
+    SEALED_PREFIX,
+} from "@modules/account/application/services/personal-data.cipher";
 import { UserDocumentRepository } from "@modules/account/domain/repositories/user-document-repository.interface";
 
 @Injectable()
 export class UserDocumentPrismaRepository implements UserDocumentRepository {
     constructor(
         private readonly prisma: PrismaService,
-        private readonly cipher: DocumentNumberCipher
+        private readonly cipher: PersonalDataCipher
     ) {}
 
     async findAllByUser(userId: string): Promise<UserDocument[]> {
@@ -130,7 +133,7 @@ export class UserDocumentPrismaRepository implements UserDocumentRepository {
 
     async sealLegacyNumbers(): Promise<number> {
         const legacy = await this.prisma.userDocument.findMany({
-            where: { number: { not: null }, NOT: { number: { startsWith: "enc1:" } } },
+            where: { number: { not: null }, NOT: { number: { startsWith: SEALED_PREFIX } } },
             select: { id: true, number: true },
         });
         let sealed = 0;

@@ -9,9 +9,9 @@ import { AccountDocumentsService } from "@modules/account/application/services/a
 import { AccountFilesService } from "@modules/account/application/services/account-files.service";
 import { AccountProfileService } from "@modules/account/application/services/account-profile.service";
 import { DocumentAccessLogService } from "@modules/account/application/services/document-access-log.service";
-import { DocumentNumberCipher } from "@modules/account/application/services/document-number.cipher";
-import { DocumentNumberBackfill } from "@modules/account/application/services/document-number-backfill.service";
 import { MemberDocumentSharingService } from "@modules/account/application/services/member-document-sharing.service";
+import { PersonalDataCipher } from "@modules/account/application/services/personal-data.cipher";
+import { PersonalDataBackfill } from "@modules/account/application/services/personal-data-backfill.service";
 import { AccountProfileRepository } from "@modules/account/domain/repositories/account-profile-repository.interface";
 import { DocumentAccessLogRepository } from "@modules/account/domain/repositories/document-access-log-repository.interface";
 import { MemberDocumentShareRepository } from "@modules/account/domain/repositories/member-document-share-repository.interface";
@@ -31,8 +31,8 @@ import { UserSignaturePrismaRepository } from "@modules/account/infrastructure/r
         AccountFilesService,
         MemberDocumentSharingService,
         DocumentAccessLogService,
-        DocumentNumberCipher,
-        DocumentNumberBackfill,
+        PersonalDataCipher,
+        PersonalDataBackfill,
         AccountProfileService,
         { provide: AccountProfileRepository, useClass: AccountProfilePrismaRepository },
         {

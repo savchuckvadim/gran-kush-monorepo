@@ -62,12 +62,11 @@ RLS не включён, политик и ролей нет (`set_config`, `CRE
 ### 1.4 Персональные данные и секреты
 
 - ✓ Envelope-шифрование есть: `portal_data_keys` + `ENCRYPTION_MASTER_KEY`. Им закрыты финансы
-  (`ledger-codec`, `organization_profiles`) и номер документа (`DocumentNumberCipher`).
+  (`ledger-codec`, `organization_profiles`), номер документа и с TASK-824 —
+  `account_profiles.birthday` / `phone` / `address` (`PersonalDataCipher`, формат `enc1:`).
 - ✓ Токены писем, приглашений, согласий и сессий лежат хешами (`issueSecretToken`). Пароли — bcrypt.
-- ✗ Открытым текстом: `account_profiles.birthday` / `phone` / `address`, анкеты в EAV
-  (`field_values`), email.
-- ? `account_profiles.consent_token` (varchar 128, unique) похож на остаток до перехода на хеши.
-  Проверить, используется ли он, и удалить.
+  `members.consent_token` — тоже хеш (миграция `hash_secret_tokens`), колонка используется.
+- ✗ Открытым текстом: анкеты в EAV (`field_values`, TASK-825), имя и фамилия профиля, email.
 - ? Сканы документов лежат в приватном S3 (`user_documents.storage_path`). Включено ли
   шифрование на стороне хранилища, не проверено.
 
@@ -204,11 +203,24 @@ Deploy (`infra/dokploy/README.md` → «Роли Postgres»).
 `account_profiles`, `user_documents` и `user_signatures` видит только сам владелец; клуб
 видит их через `member_document_shares`. Решать после замеров фазы D.
 
-### Фаза E — персональные данные и RGPD `[ ]` P1, 2–3 дня
+### Фаза E — персональные данные и RGPD `[~]` P1, 2–3 дня
 
-**TASK-824: шифрование ПДн в профиле.** `phone`, `address` и `birthday` из `account_profiles`
-шифровать тем же `EncryptionService`, что и номер документа. Для поиска по телефону —
-blind index (как `counterparties.nif_index`). Удалить `consent_token`, если он не используется.
+**TASK-824: шифрование ПДн в профиле `[x]`** — ветка `feat/pii-encryption`, 2026-12-30.
+
+- [x] `phone`, `address` и `birthday` из `account_profiles` лежат шифртекстом `enc1:…` — тем же
+      шифром, что номер документа. Шифр один на оба случая: `PersonalDataCipher`
+      (бывший `DocumentNumberCipher`); репозиторий пишет шифртекст и отдаёт открытое значение.
+- [x] Миграция `account_profile_sealed_fields`: три колонки становятся `text` (шифртекст длиннее
+      значения), дата рождения сохраняется как `YYYY-MM-DD`. Открытые значения шифрует
+      `PersonalDataBackfill` при старте API; до этого они читаются как есть.
+- [x] Тесты: `personal-data.cipher.spec.ts`, e2e `account-profile` (шифртекст в БД, чтение и
+      однократное шифрование старых значений).
+- Blind index по телефону не понадобился: по `account_profiles.phone` никто не ищет, поиск
+  участников идёт по анкете клуба (`field_values`) — это TASK-825.
+- `consent_token` оказался колонкой `members`, а не профиля: там лежит хеш действующей ссылки
+  согласия, удалять нечего.
+- Имя и фамилия профиля остаются открытыми: в задачу они не входили, в анкете клуба они
+  тоже лежат открыто.
 
 **TASK-825: чувствительные поля анкеты.** Флаг `sensitive` у `field_definitions`: значение
 шифруется ключом портала (`PortalCipherService`), из поиска и экспорта поле исключается.
