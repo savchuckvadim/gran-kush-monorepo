@@ -1069,6 +1069,8 @@ model FieldDefinition {
   isMultiple                       Boolean         @default(false) @map("is_multiple")
   sortOrder                        Int             @default(0) @map("sort_order")
   showInFilters                    Boolean         @default(false) @map("show_in_filters")
+  /// Значения поля лежат в `field_values.value_json` шифртекстом ключа портала (TASK-825)
+  sensitive                        Boolean         @default(false)
   createdAt                        DateTime        @default(now()) @map("created_at")
   updatedAt                        DateTime        @updatedAt @map("updated_at")
 

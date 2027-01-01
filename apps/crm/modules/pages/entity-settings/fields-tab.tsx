@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useLocale } from "next-intl";
 
-import { Loader2, Plus, Trash2 } from "lucide-react";
+import { Loader2, Lock, LockOpen, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import type {
@@ -13,6 +13,7 @@ import type {
 import { Button } from "@workspace/ui";
 
 import {
+    canBeSensitive,
     getFieldDisplayLabel,
     useAddEntityFieldOption,
     useDeleteEntityField,
@@ -95,6 +96,25 @@ export function FieldsTab({ code }: { code: string }) {
         );
     }
 
+    /** The API re-encodes every stored value of the field together with the flag. */
+    function toggleSensitive(field: EntityFieldDefinition) {
+        const question = field.sensitive
+            ? `Хранить значения поля ${field.fieldKey} открыто?`
+            : `Зашифровать значения поля ${field.fieldKey}? Поиск и фильтр по нему перестанут работать.`;
+        if (!confirm(question)) return;
+        const body: SchemaUpdatePortalMemberFieldDto = { sensitive: !field.sensitive };
+        updateMutation.mutate(
+            { fieldKey: field.fieldKey, body },
+            {
+                onSuccess: () =>
+                    toast.success(
+                        field.sensitive ? "Значения поля открыты" : "Значения поля зашифрованы"
+                    ),
+                onError: (e) => toast.error(e.message),
+            }
+        );
+    }
+
     if (isLoading) {
         return (
             <div className="flex items-center justify-center py-10">
@@ -173,6 +193,7 @@ export function FieldsTab({ code }: { code: string }) {
                                     <td className="px-3 py-2 text-xs text-muted-foreground">
                                         {field.isSystem ? "system " : ""}
                                         {field.isImmutable ? "immutable " : ""}
+                                        {field.sensitive ? "sensitive " : ""}
                                         {field.isActive ? "" : "(inactive)"}
                                     </td>
                                     <td className="px-3 py-2">
@@ -185,6 +206,26 @@ export function FieldsTab({ code }: { code: string }) {
                                             >
                                                 {field.isActive ? "Выкл" : "Вкл"}
                                             </Button>
+                                            {canBeSensitive(field) ? (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-7 w-7"
+                                                    title={
+                                                        field.sensitive
+                                                            ? "Хранить значения открыто"
+                                                            : "Шифровать значения"
+                                                    }
+                                                    disabled={updateMutation.isPending}
+                                                    onClick={() => toggleSensitive(field)}
+                                                >
+                                                    {field.sensitive ? (
+                                                        <Lock className="h-4 w-4" />
+                                                    ) : (
+                                                        <LockOpen className="h-4 w-4" />
+                                                    )}
+                                                </Button>
+                                            ) : null}
                                             {field.deletableByPortal ? (
                                                 <Button
                                                     variant="ghost"

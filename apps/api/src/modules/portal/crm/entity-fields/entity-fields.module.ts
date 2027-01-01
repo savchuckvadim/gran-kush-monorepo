@@ -5,6 +5,7 @@ import { CrmEntityDefinitionsController } from "@modules/portal/crm/entity-field
 import { CrmEntityFieldsSettingsController } from "@modules/portal/crm/entity-fields/api/controllers/crm-entity-fields-settings.controller";
 import { DynamicPayloadValidatorService } from "@modules/portal/crm/entity-fields/application/services/dynamic-payload-validator.service";
 import { EntityDefinitionsService } from "@modules/portal/crm/entity-fields/application/services/entity-definitions.service";
+import { FieldValueSealer } from "@modules/portal/crm/entity-fields/application/services/field-value-sealer";
 import { FieldValuesService } from "@modules/portal/crm/entity-fields/application/services/field-values.service";
 import { FormLayoutSettingsService } from "@modules/portal/crm/entity-fields/application/services/form-layout-settings.service";
 import { FormSchemaService } from "@modules/portal/crm/entity-fields/application/services/form-schema.service";
@@ -25,6 +26,7 @@ import { EntityRecordFilterBuilder } from "@modules/portal/crm/entity-fields/inf
         FormLayoutSettingsService,
         PortalFieldSettingsService,
         DynamicPayloadValidatorService,
+        FieldValueSealer,
         FieldValuesService,
         OrderStagesService,
         StatusSetsService,
@@ -38,6 +40,7 @@ import { EntityRecordFilterBuilder } from "@modules/portal/crm/entity-fields/inf
         FormLayoutSettingsService,
         PortalFieldSettingsService,
         DynamicPayloadValidatorService,
+        FieldValueSealer,
         FieldValuesService,
         OrderStagesService,
         StatusSetsService,

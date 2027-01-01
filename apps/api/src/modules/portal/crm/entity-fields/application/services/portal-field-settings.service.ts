@@ -12,6 +12,14 @@ import type {
     CreatePortalMemberFieldDto,
     UpdatePortalMemberFieldDto,
 } from "@modules/portal/crm/entity-fields/api/dto/portal-field-settings.dto";
+import { FIELD_SENSITIVITY_CONVERSION } from "@modules/portal/crm/entity-fields/constants/dynamic-field-limits";
+import {
+    type FieldSensitivityInput,
+    fieldSensitivityViolation,
+} from "@modules/portal/crm/entity-fields/domain/field-sensitivity";
+import { lockFieldSensitivityChange } from "@modules/portal/crm/entity-fields/infrastructure/field-sensitivity-lock";
+
+import { FieldValueSealer } from "./field-value-sealer";
 
 export type MemberFieldDefinitionWithOptions = Prisma.FieldDefinitionGetPayload<{
     include: { options: { orderBy: { sortOrder: "asc" } } };
@@ -20,7 +28,17 @@ export type MemberFieldDefinitionWithOptions = Prisma.FieldDefinitionGetPayload<
 /** CRUD пользовательских полей любой сущности портала (конструктор). */
 @Injectable()
 export class PortalFieldSettingsService {
-    constructor(private readonly prisma: PrismaService) {}
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly sealer: FieldValueSealer
+    ) {}
+
+    private assertSensitivity(field: FieldSensitivityInput): void {
+        const violation = fieldSensitivityViolation(field);
+        if (violation) {
+            throw new BadRequestException(violation);
+        }
+    }
 
     private async entityDefinitionId(portalId: string, entityCode: string): Promise<string> {
         const ed = await this.prisma.entityDefinition.findUnique({
@@ -54,6 +72,13 @@ export class PortalFieldSettingsService {
         dto: CreatePortalMemberFieldDto
     ): Promise<MemberFieldDefinitionWithOptions> {
         const entityDefinitionId = await this.entityDefinitionId(portalId, entityCode);
+        const sensitive = dto.sensitive ?? false;
+        this.assertSensitivity({
+            type: dto.type,
+            isSystem: false,
+            sensitive,
+            showInFilters: dto.showInFilters ?? false,
+        });
         try {
             return await this.prisma.fieldDefinition.create({
                 data: {
@@ -69,6 +94,7 @@ export class PortalFieldSettingsService {
                     customizableByPortal: true,
                     isMultiple: dto.isMultiple ?? false,
                     showInFilters: dto.showInFilters ?? false,
+                    sensitive,
                     sortOrder: dto.sortOrder ?? 900,
                     validationJson: dto.validationJson as Prisma.InputJsonValue | undefined,
                     options:
@@ -93,6 +119,11 @@ export class PortalFieldSettingsService {
         }
     }
 
+    /**
+     * Правка поля. Смена чувствительности перешифровывает все значения поля в той же транзакции
+     * и под блокировкой от записи значений: флаг и вид значений в БД не расходятся. Поле,
+     * ставшее чувствительным, уходит из фильтра списка.
+     */
     async updateDefinition(
         portalId: string,
         entityCode: string,
@@ -118,25 +149,59 @@ export class PortalFieldSettingsService {
         // Переименованное клубом поле показывается его словом на всех языках
         const renamed = dto.label !== undefined && dto.label !== def.label;
 
-        return this.prisma.fieldDefinition.update({
-            where: { id: def.id },
-            data: {
-                ...(dto.label !== undefined && { label: dto.label }),
-                ...(renamed && { labelI18n: Prisma.DbNull }),
-                ...(dto.helpText !== undefined && { helpText: dto.helpText }),
-                ...(dto.isActive !== undefined && { isActive: dto.isActive }),
-                ...(dto.showInFilters !== undefined && { showInFilters: dto.showInFilters }),
-                ...(dto.isMultiple !== undefined && { isMultiple: dto.isMultiple }),
-                ...(dto.sortOrder !== undefined && { sortOrder: dto.sortOrder }),
-                ...(dto.validationJson !== undefined && {
-                    validationJson:
-                        dto.validationJson === null
-                            ? Prisma.JsonNull
-                            : (dto.validationJson as Prisma.InputJsonValue),
-                }),
-            },
-            include: { options: true },
+        const sensitive = dto.sensitive ?? def.sensitive;
+        const becameSensitive = sensitive && !def.sensitive;
+        const showInFilters = dto.showInFilters ?? (becameSensitive ? false : def.showInFilters);
+        this.assertSensitivity({
+            type: def.type,
+            isSystem: def.isSystem,
+            sensitive,
+            showInFilters,
         });
+
+        const data: Prisma.FieldDefinitionUpdateInput = {
+            ...(dto.label !== undefined && { label: dto.label }),
+            ...(renamed && { labelI18n: Prisma.DbNull }),
+            ...(dto.helpText !== undefined && { helpText: dto.helpText }),
+            ...(dto.isActive !== undefined && { isActive: dto.isActive }),
+            showInFilters,
+            sensitive,
+            ...(dto.isMultiple !== undefined && { isMultiple: dto.isMultiple }),
+            ...(dto.sortOrder !== undefined && { sortOrder: dto.sortOrder }),
+            ...(dto.validationJson !== undefined && {
+                validationJson:
+                    dto.validationJson === null
+                        ? Prisma.JsonNull
+                        : (dto.validationJson as Prisma.InputJsonValue),
+            }),
+        };
+
+        if (sensitive === def.sensitive) {
+            return this.prisma.fieldDefinition.update({
+                where: { id: def.id },
+                data,
+                include: { options: true },
+            });
+        }
+        return this.prisma.$transaction(
+            async (tx) => {
+                await lockFieldSensitivityChange(tx, entityDefinitionId);
+                // флаг перечитывается под блокировкой: параллельная правка могла его уже сменить
+                const current = await tx.fieldDefinition.findUniqueOrThrow({
+                    where: { id: def.id },
+                    select: { sensitive: true },
+                });
+                if (current.sensitive !== sensitive) {
+                    await this.sealer.convertField(tx, def.id, sensitive);
+                }
+                return tx.fieldDefinition.update({
+                    where: { id: def.id },
+                    data,
+                    include: { options: true },
+                });
+            },
+            { timeout: FIELD_SENSITIVITY_CONVERSION.transactionTimeoutMs }
+        );
     }
 
     async deleteDefinition(portalId: string, entityCode: string, fieldKey: string) {

@@ -54,11 +54,14 @@ export const escapeLike = (text: string): string => text.replace(/[\\%_]/g, (c) 
 export const searchWords = (q: string | undefined): string[] =>
     (q ?? "").trim().split(/\s+/).filter(Boolean).slice(0, MAX_SEARCH_WORDS);
 
-/** Запись, у которой какое-нибудь текстовое поле содержит слово (без учёта регистра). */
+/**
+ * Запись, у которой какое-нибудь текстовое поле содержит слово (без учёта регистра).
+ * Чувствительные поля в поиск не входят: в БД у них шифртекст.
+ */
 export const recordTextContains = (word: string): Prisma.EntityRecordWhereInput => ({
     fieldValues: {
         some: {
-            fieldDefinition: { isActive: true, type: { in: TEXT_TYPES } },
+            fieldDefinition: { isActive: true, sensitive: false, type: { in: TEXT_TYPES } },
             // без path Prisma 7 строит lower(jsonb), и Postgres отвечает ошибкой
             valueJson: { path: [], string_contains: escapeLike(word), mode: "insensitive" },
         },
@@ -70,7 +73,7 @@ export const recordTextContains = (word: string): Prisma.EntityRecordWhereInput 
 export class EntityRecordFilterBuilder {
     constructor(private readonly prisma: PrismaService) {}
 
-    /** Неизвестное поле, неподходящее условие или значение не того типа — 400. */
+    /** Неизвестное или чувствительное поле, неподходящее условие, значение не того типа — 400. */
     async conditions(
         portalId: string,
         entityCode: string,
@@ -84,6 +87,7 @@ export class EntityRecordFilterBuilder {
                 entityDefinition: { portalId, code: entityCode },
                 fieldKey: { in: [...new Set(conditions.map((c) => c.field))] },
                 isActive: true,
+                sensitive: false,
             },
             select: { id: true, fieldKey: true, type: true },
         });

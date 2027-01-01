@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { Button, FieldInput, FieldSelect } from "@workspace/ui";
 
-import { useCreateEntityField } from "@/modules/entities/entity-settings";
+import { canBeSensitive, useCreateEntityField } from "@/modules/entities/entity-settings";
 import { getApiErrorMessage } from "@/modules/shared";
 
 const FIELD_TYPES = [
@@ -40,10 +40,12 @@ export function CreateFieldModal({ code, onClose }: { code: string; onClose: () 
     const [type, setType] = useState<FieldType>("string");
     const [isMultiple, setIsMultiple] = useState(false);
     const [showInFilters, setShowInFilters] = useState(false);
+    const [sensitive, setSensitive] = useState(false);
     const [options, setOptions] = useState<{ valueKey: string; label: string }[]>([]);
     const [error, setError] = useState<string | null>(null);
 
     const isSelect = type === "single_select" || type === "multi_select";
+    const isSensitive = sensitive && canBeSensitive({ type });
 
     async function handleSubmit() {
         setError(null);
@@ -53,7 +55,8 @@ export function CreateFieldModal({ code, onClose }: { code: string; onClose: () 
                 type,
                 label: label.trim(),
                 isMultiple: type === "multi_select" ? true : isMultiple,
-                showInFilters,
+                showInFilters: showInFilters && !isSensitive,
+                sensitive: isSensitive,
                 sortOrder: 900,
                 options: isSelect
                     ? options
@@ -113,12 +116,28 @@ export function CreateFieldModal({ code, onClose }: { code: string; onClose: () 
                         <label className="inline-flex items-center gap-2">
                             <input
                                 type="checkbox"
-                                checked={showInFilters}
+                                checked={showInFilters && !isSensitive}
+                                disabled={isSensitive}
                                 onChange={(e) => setShowInFilters(e.target.checked)}
                             />
                             В фильтрах
                         </label>
+                        <label className="inline-flex items-center gap-2">
+                            <input
+                                type="checkbox"
+                                checked={isSensitive}
+                                disabled={!canBeSensitive({ type })}
+                                onChange={(e) => setSensitive(e.target.checked)}
+                            />
+                            Чувствительное
+                        </label>
                     </div>
+                    {isSensitive ? (
+                        <p className="text-xs text-muted-foreground">
+                            Значения хранятся зашифрованными. По такому полю нельзя искать и
+                            фильтровать.
+                        </p>
+                    ) : null}
 
                     {isSelect ? (
                         <div className="space-y-2 rounded-md border p-3">

@@ -72,6 +72,14 @@ export class CreatePortalMemberFieldDto {
     @IsBoolean()
     showInFilters?: boolean;
 
+    @ApiPropertyOptional({
+        type: Boolean,
+        description: "Values are stored encrypted; the field is left out of search and filters",
+    })
+    @IsOptional()
+    @IsBoolean()
+    sensitive?: boolean;
+
     @ApiPropertyOptional({ type: Number, default: 900 })
     @IsOptional()
     @IsInt()
@@ -112,6 +120,14 @@ export class UpdatePortalMemberFieldDto {
     @IsOptional()
     @IsBoolean()
     showInFilters?: boolean;
+
+    @ApiPropertyOptional({
+        type: Boolean,
+        description: "Turning it on or off re-encodes the stored values of the field",
+    })
+    @IsOptional()
+    @IsBoolean()
+    sensitive?: boolean;
 
     @ApiPropertyOptional({ type: Boolean })
     @IsOptional()

@@ -10,6 +10,7 @@ import {
     EmployeeRepository,
     EmployeeWithProfile,
 } from "@modules/portal/crm/employees/domain/repositories/employee-repository.interface";
+import { FieldValueSealer } from "@modules/portal/crm/entity-fields/application/services/field-value-sealer";
 import { FieldValuesService } from "@modules/portal/crm/entity-fields/application/services/field-values.service";
 import { ENTITY_DEFINITION_CODES } from "@modules/portal/crm/entity-fields/constants/entity-definition-codes";
 
@@ -67,15 +68,22 @@ export class EmployeePrismaRepository implements EmployeeRepository {
     constructor(
         private readonly prisma: PrismaService,
         private readonly fieldValues: FieldValuesService,
+        private readonly sealer: FieldValueSealer,
         private readonly events: DomainEventPublisher
     ) {}
+
+    /** Сотрудник с анкетой; значения чувствительных полей открыты. */
+    private async toProfile(row: EmployeeWithProfileRow): Promise<EmployeeWithProfile> {
+        const fieldValues = await this.sealer.openRows(row.profile.fieldValues);
+        return mapRow({ ...row, profile: { ...row.profile, fieldValues } });
+    }
 
     async findByIdForPortal(id: string, portalId: string): Promise<EmployeeWithProfile | null> {
         const row = await this.prisma.employee.findFirst({
             where: { id, portalId },
             include: employeeWithProfileInclude,
         });
-        return row ? mapRow(row) : null;
+        return row ? this.toProfile(row) : null;
     }
 
     async findByUserAndPortal(
@@ -86,7 +94,7 @@ export class EmployeePrismaRepository implements EmployeeRepository {
             where: { userId_portalId: { userId, portalId } },
             include: employeeWithProfileInclude,
         });
-        return row ? mapRow(row) : null;
+        return row ? this.toProfile(row) : null;
     }
 
     async findAllByPortal(
@@ -102,7 +110,7 @@ export class EmployeePrismaRepository implements EmployeeRepository {
             include: employeeWithProfileInclude,
             orderBy: { createdAt: "desc" },
         });
-        return rows.map(mapRow);
+        return Promise.all(rows.map((row) => this.toProfile(row)));
     }
 
     async countByPortal(portalId: string, filters?: EmployeeFilters): Promise<number> {
@@ -169,7 +177,7 @@ export class EmployeePrismaRepository implements EmployeeRepository {
                 data.fields,
                 tx
             );
-            const created = mapRow(
+            const created = await this.toProfile(
                 await tx.employee.findUniqueOrThrow({
                     where: { id: employee.id },
                     include: employeeWithProfileInclude,
@@ -190,7 +198,7 @@ export class EmployeePrismaRepository implements EmployeeRepository {
         events?: EventsOf<EmployeeWithProfile>
     ): Promise<EmployeeWithProfile> {
         if (!events) {
-            return mapRow(
+            return this.toProfile(
                 await this.prisma.employee.update({
                     where: { id },
                     data,
@@ -199,7 +207,7 @@ export class EmployeePrismaRepository implements EmployeeRepository {
             );
         }
         return this.prisma.$transaction(async (tx) => {
-            const updated = mapRow(
+            const updated = await this.toProfile(
                 await tx.employee.update({
                     where: { id },
                     data,
@@ -233,6 +241,6 @@ export class EmployeePrismaRepository implements EmployeeRepository {
                 include: employeeWithProfileInclude,
             });
         });
-        return mapRow(row);
+        return this.toProfile(row);
     }
 }

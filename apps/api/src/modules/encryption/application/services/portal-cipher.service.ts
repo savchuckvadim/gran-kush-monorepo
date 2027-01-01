@@ -9,6 +9,7 @@ import { EncryptionService } from "./encryption.service";
 /** Цели ключей данных портала: у каждой свой ключ, утечка одного не раскрывает другие данные. */
 export const PORTAL_CIPHER_PURPOSES = {
     finance: "finance",
+    records: "records",
 } as const;
 export type PortalCipherPurpose =
     (typeof PORTAL_CIPHER_PURPOSES)[keyof typeof PORTAL_CIPHER_PURPOSES];
@@ -27,6 +28,10 @@ const BLIND_INDEX_INFO = "blind-index";
 const BYTES_MAGIC = Buffer.from("PCB1", "ascii");
 const VERSION_BYTES = 4;
 const BYTES_HEADER = BYTES_MAGIC.length + VERSION_BYTES;
+
+/** Строка в формате шифртекста портала (`pc1.…`): так отличают зашифрованное значение от открытого. */
+export const isPortalCiphertext = (value: unknown): value is string =>
+    typeof value === "string" && value.startsWith(`${FORMAT}.`) && value.split(".").length === 5;
 
 /**
  * Шифрование данных портала (envelope, TASK-796). У портала и цели свой случайный ключ AES-256,

@@ -16,10 +16,7 @@ import {
     recordTextContains,
     searchWords,
 } from "@modules/portal/crm/entity-fields/infrastructure/entity-record-filter.builder";
-import {
-    type EntityRecordView,
-    toEntityRecordView,
-} from "@modules/portal/crm/records/application/mappers/entity-record-view.mapper";
+import type { EntityRecordView } from "@modules/portal/crm/records/application/mappers/entity-record-view.mapper";
 import type {
     EntityRecordListFilters,
     EntityRecordListPage,
@@ -27,6 +24,7 @@ import type {
 import { ENTITY_RECORD_INCLUDE } from "@modules/portal/crm/records/infrastructure/prisma-includes/entity-record.include";
 import { ENTITY_RECORD_LIST_ORDER } from "@modules/portal/crm/records/infrastructure/prisma-includes/entity-record-order";
 
+import { EntityRecordViewService } from "./entity-record-view.service";
 import { RecordRelationsService } from "./record-relations.service";
 import { RecordStageService } from "./record-stage.service";
 
@@ -37,6 +35,7 @@ export class EntityRecordsService {
         private readonly prisma: PrismaService,
         private readonly validator: DynamicPayloadValidatorService,
         private readonly fieldValues: FieldValuesService,
+        private readonly views: EntityRecordViewService,
         private readonly recordFilter: EntityRecordFilterBuilder,
         private readonly relations: RecordRelationsService,
         private readonly stages: RecordStageService
@@ -97,7 +96,8 @@ export class EntityRecordsService {
             this.prisma.entityRecord.count({ where }),
         ]);
 
-        return { items: rows.map((r) => toEntityRecordView(code, r, locale)), total };
+        const items = await Promise.all(rows.map((row) => this.views.toView(code, row, locale)));
+        return { items, total };
     }
 
     async getById(
@@ -107,25 +107,7 @@ export class EntityRecordsService {
         locale: ContentLocale
     ): Promise<EntityRecordView> {
         const def = await this.getDefinition(portalId, code);
-        return this.fetchView(portalId, code, def.id, recordId, locale);
-    }
-
-    /** Полное представление записи, когда definition уже разрезолвлен. */
-    private async fetchView(
-        portalId: string,
-        code: string,
-        entityDefinitionId: string,
-        recordId: string,
-        locale: ContentLocale
-    ): Promise<EntityRecordView> {
-        const row = await this.prisma.entityRecord.findFirst({
-            where: { id: recordId, portalId, entityDefinitionId },
-            include: ENTITY_RECORD_INCLUDE,
-        });
-        if (!row) {
-            throw new NotFoundException("Record not found");
-        }
-        return toEntityRecordView(code, row, locale);
+        return this.views.getOrThrow(portalId, code, def.id, recordId, locale);
     }
 
     private async getRecordOrThrow(
@@ -188,7 +170,7 @@ export class EntityRecordsService {
             return created;
         });
 
-        return this.fetchView(portalId, code, def.id, record.id, locale);
+        return this.views.getOrThrow(portalId, code, def.id, record.id, locale);
     }
 
     async update(
@@ -231,7 +213,7 @@ export class EntityRecordsService {
             });
         }
 
-        return this.fetchView(portalId, code, def.id, recordId, locale);
+        return this.views.getOrThrow(portalId, code, def.id, recordId, locale);
     }
 
     async delete(portalId: string, code: string, recordId: string): Promise<void> {
@@ -257,7 +239,7 @@ export class EntityRecordsService {
             move.stageId,
             move.afterId
         );
-        return this.fetchView(portalId, code, def.id, recordId, locale);
+        return this.views.getOrThrow(portalId, code, def.id, recordId, locale);
     }
 
     async setStatus(
@@ -285,6 +267,6 @@ export class EntityRecordsService {
             where: { id: recordId },
             data: { statusItemId },
         });
-        return this.fetchView(portalId, code, def.id, recordId, locale);
+        return this.views.getOrThrow(portalId, code, def.id, recordId, locale);
     }
 }

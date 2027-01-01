@@ -6,12 +6,18 @@ import { ContentLocale, resolveLabel } from "@common/i18n";
 import { PrismaService } from "@common/prisma/prisma.service";
 import { DYNAMIC_FIELD_LIMITS } from "@modules/portal/crm/entity-fields/constants/dynamic-field-limits";
 import { ENTITY_DEFINITION_CODES } from "@modules/portal/crm/entity-fields/constants/entity-definition-codes";
+import { lockFieldValuesWrite } from "@modules/portal/crm/entity-fields/infrastructure/field-sensitivity-lock";
+
+import { FieldValueSealer } from "./field-value-sealer";
 
 type Tx = Prisma.TransactionClient;
 
 @Injectable()
 export class FieldValuesService {
-    constructor(private readonly prisma: PrismaService) {}
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly sealer: FieldValueSealer
+    ) {}
 
     toJson(value: unknown): Prisma.InputJsonValue {
         if (value === null || value === undefined) {
@@ -43,18 +49,21 @@ export class FieldValuesService {
         values: Record<string, unknown>,
         tx?: Tx
     ): Promise<void> {
-        const db = tx ?? this.prisma;
-        const entityRecordId = await this.resolveMemberEntityRecordId(memberId, db);
+        const entityRecordId = await this.resolveMemberEntityRecordId(memberId, tx ?? this.prisma);
         await this.upsertRecordFieldValues(
             portalId,
             ENTITY_DEFINITION_CODES.MEMBER,
             entityRecordId,
             values,
-            db
+            tx
         );
     }
 
-    /** Универсальный upsert значений для любой EntityRecord по коду сущности. */
+    /**
+     * Универсальный upsert значений для любой EntityRecord по коду сущности. Значение
+     * чувствительного поля пишется шифртекстом; флаг поля читается под блокировкой, которую
+     * делит со сменой чувствительности (см. `field-sensitivity-lock`).
+     */
     async upsertRecordFieldValues(
         portalId: string,
         entityCode: string,
@@ -62,15 +71,21 @@ export class FieldValuesService {
         values: Record<string, unknown>,
         tx?: Tx
     ): Promise<void> {
-        const db = tx ?? this.prisma;
+        if (!tx) {
+            await this.prisma.$transaction((client) =>
+                this.upsertRecordFieldValues(portalId, entityCode, entityRecordId, values, client)
+            );
+            return;
+        }
 
-        const entityDef = await db.entityDefinition.findUniqueOrThrow({
+        const entityDef = await tx.entityDefinition.findUniqueOrThrow({
             where: {
                 portalId_code: { portalId, code: entityCode },
             },
         });
+        await lockFieldValuesWrite(tx, entityDef.id);
 
-        const defs = await db.fieldDefinition.findMany({
+        const defs = await tx.fieldDefinition.findMany({
             where: {
                 entityDefinitionId: entityDef.id,
                 fieldKey: { in: Object.keys(values) },
@@ -94,33 +109,26 @@ export class FieldValuesService {
             if (items.length > DYNAMIC_FIELD_LIMITS.multipleMaxItems) {
                 throw new BadRequestException(`Field "${fieldKey}" has too many values`);
             }
-            items.forEach((item, valueIndex) => {
+            const place = { portalId, entityRecordId, fieldDefinitionId: def.id };
+            for (const [valueIndex, item] of items.entries()) {
                 rows.push({
-                    portalId,
-                    entityRecordId,
-                    fieldDefinitionId: def.id,
+                    ...place,
                     valueIndex,
-                    valueJson: this.toJson(item),
+                    valueJson: def.sensitive
+                        ? await this.sealer.seal(place, item)
+                        : this.toJson(item),
                 });
-            });
+            }
         }
         if (touchedDefIds.length === 0) {
             return;
         }
 
-        const write = async (client: Tx): Promise<void> => {
-            await client.fieldValue.deleteMany({
-                where: { entityRecordId, fieldDefinitionId: { in: touchedDefIds } },
-            });
-            if (rows.length > 0) {
-                await client.fieldValue.createMany({ data: rows });
-            }
-        };
-
-        if (tx) {
-            await write(tx);
-        } else {
-            await this.prisma.$transaction(write);
+        await tx.fieldValue.deleteMany({
+            where: { entityRecordId, fieldDefinitionId: { in: touchedDefIds } },
+        });
+        if (rows.length > 0) {
+            await tx.fieldValue.createMany({ data: rows });
         }
     }
 
@@ -129,12 +137,14 @@ export class FieldValuesService {
         return this.getRecordFieldRows(entityRecordId);
     }
 
+    /** Значения записи вместе со схемой полей; чувствительные — уже открытые. */
     async getRecordFieldRows(entityRecordId: string) {
-        return this.prisma.fieldValue.findMany({
+        const rows = await this.prisma.fieldValue.findMany({
             where: { entityRecordId },
             include: { fieldDefinition: true },
             orderBy: [{ fieldDefinitionId: "asc" }, { valueIndex: "asc" }],
         });
+        return this.sealer.openRows(rows);
     }
 
     async getMemberFieldsPayload(

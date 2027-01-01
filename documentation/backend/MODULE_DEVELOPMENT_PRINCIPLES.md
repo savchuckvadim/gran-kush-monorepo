@@ -85,6 +85,22 @@ reference a row of another one, even when a service forgot the check.
 `test/db-constraints.e2e-spec.ts` reads the Postgres catalog and fails on a single-column key
 between two portal tables and on a plain `SET NULL` over `portal_id`.
 
+## Sensitive Fields: Values Are Ciphertext
+
+A club may mark a custom field as sensitive (`field_definitions.sensitive`, TASK-825). Its values
+in `field_values.value_json` are a ciphertext of the portal data key (`pc1.…`), bound to the
+record and the field.
+
+- Write values only through `FieldValuesService.upsertRecordFieldValues`: it seals them and takes
+  the lock shared with a change of the flag.
+- Code that returns all values of a record opens them with `FieldValueSealer.openRows` before
+  mapping (`FieldValuesService.getRecordFieldRows`, `EntityRecordViewService`, the employee
+  repository). Code that reads system fields by key (name, phone) needs nothing: system fields
+  are never sensitive.
+- Search, filters, exports and reports select fields with `sensitive: false`. A SQL condition on
+  `value_json` of a sensitive field matches the ciphertext, not the value.
+- Rules of the flag live in `entity-fields/domain/field-sensitivity.ts`.
+
 ## Classes vs Types
 
 Use **domain classes** when business behavior/invariants are needed.

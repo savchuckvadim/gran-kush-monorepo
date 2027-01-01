@@ -125,7 +125,7 @@ export class FormSchemaService {
 
     /**
      * Поля, по которым можно отсеять список любой сущности портала. `showInFilters` — поле стоит
-     * в фильтре сразу, остальные сотрудник добавляет сам.
+     * в фильтре сразу, остальные сотрудник добавляет сам. Чувствительных полей здесь нет.
      */
     async getFilterableFields(
         portalId: string,
@@ -137,6 +137,7 @@ export class FormSchemaService {
             where: {
                 entityDefinitionId,
                 isActive: true,
+                sensitive: false,
                 type: { notIn: NOT_FILTERABLE },
             },
             orderBy: { sortOrder: "asc" },

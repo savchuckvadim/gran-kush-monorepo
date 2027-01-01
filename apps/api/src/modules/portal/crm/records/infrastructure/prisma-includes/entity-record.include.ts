@@ -29,6 +29,7 @@ export const ENTITY_RECORD_INCLUDE = {
                     labelOverride: true,
                     isMultiple: true,
                     sortOrder: true,
+                    sensitive: true,
                 },
             },
         },

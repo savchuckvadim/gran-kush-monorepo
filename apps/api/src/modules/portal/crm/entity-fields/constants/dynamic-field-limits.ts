@@ -13,3 +13,12 @@ export const DYNAMIC_FIELD_LIMITS = {
 
 /** Ссылка в поле `url` открывается у сотрудников и участников: только веб-адреса, без `javascript:`. */
 export const ALLOWED_URL_PROTOCOLS: ReadonlySet<string> = new Set(["http:", "https:"]);
+
+/**
+ * Смена чувствительности поля перешифровывает все его значения одной транзакцией: пачками по
+ * `batchSize`, с запасом времени на клуб в несколько тысяч участников.
+ */
+export const FIELD_SENSITIVITY_CONVERSION = {
+    batchSize: 500,
+    transactionTimeoutMs: 120_000,
+} as const;

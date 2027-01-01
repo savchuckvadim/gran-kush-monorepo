@@ -4,6 +4,7 @@ import { PrismaModule } from "@common/prisma/prisma.module";
 import { EntityFieldsModule } from "@modules/portal/crm/entity-fields/entity-fields.module";
 
 import { CrmEntityRecordsController } from "./api/controllers/crm-entity-records.controller";
+import { EntityRecordViewService } from "./application/services/entity-record-view.service";
 import { EntityRecordsService } from "./application/services/entity-records.service";
 import { RecordRelationsService } from "./application/services/record-relations.service";
 import { RecordStageService } from "./application/services/record-stage.service";
@@ -16,6 +17,7 @@ import { StagePositionPrismaRepository } from "./infrastructure/repositories/sta
     controllers: [CrmEntityRecordsController],
     providers: [
         EntityRecordsService,
+        EntityRecordViewService,
         RecordRelationsService,
         RecordStageService,
         StagePositionService,

@@ -106,7 +106,12 @@ export function useUpdateEntityField(code: string) {
             fieldKey: string;
             body: SchemaUpdatePortalMemberFieldDto;
         }) => updateEntityField(code, fieldKey, body),
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: settingsKeys.fields(code) }),
+        // a field that became sensitive leaves the list filter
+        onSuccess: () =>
+            Promise.all([
+                queryClient.invalidateQueries({ queryKey: settingsKeys.fields(code) }),
+                queryClient.invalidateQueries({ queryKey: settingsKeys.filterFields(code) }),
+            ]),
     });
 }
 

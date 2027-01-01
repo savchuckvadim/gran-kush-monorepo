@@ -192,6 +192,9 @@ export class MemberFieldDefinitionResponseDto {
     @ApiProperty({ example: true, type: Boolean })
     showInFilters: boolean;
 
+    @ApiProperty({ example: false, type: Boolean })
+    sensitive: boolean;
+
     @ApiProperty({ example: "2021-01-01T00:00:00.000Z", type: Date })
     createdAt: Date;
 

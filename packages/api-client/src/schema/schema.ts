@@ -5277,6 +5277,8 @@ export interface components {
             sortOrder: number;
             /** @example true */
             showInFilters: boolean;
+            /** @example false */
+            sensitive: boolean;
             /**
              * Format: date-time
              * @example 2021-01-01T00:00:00.000Z
@@ -5305,6 +5307,8 @@ export interface components {
             helpText?: string | null;
             isMultiple?: boolean;
             showInFilters?: boolean;
+            /** @description Values are stored encrypted; the field is left out of search and filters */
+            sensitive?: boolean;
             /** @default 900 */
             sortOrder: number;
             validationJson?: {
@@ -5317,6 +5321,8 @@ export interface components {
             helpText?: string | null;
             isActive?: boolean;
             showInFilters?: boolean;
+            /** @description Turning it on or off re-encodes the stored values of the field */
+            sensitive?: boolean;
             isMultiple?: boolean;
             validationJson?: {
                 [key: string]: unknown;
@@ -8601,6 +8607,7 @@ export interface components {
         UpdatePortalSettingsDto: {
             displayName?: string;
             publicDescription?: string | null;
+            /** Format: uri */
             coverImageUrl?: string | null;
             address?: string | null;
             city?: string | null;
